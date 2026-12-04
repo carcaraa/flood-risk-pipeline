@@ -1,0 +1,32 @@
+# Unit tests mock the API. This job hits the real OpenFEMA API once a week to
+# catch upstream changes (renamed entities, new versions, schema drift) early.
+name: API contract check
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"  # Mondays 09:17 UTC
+  workflow_dispatch:
+
+jobs:
+  openfema-sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Sample extraction (1 page, Rhode Island)
+        run: flood-pipeline ingest nfip-claims --state RI --max-pages 1 --page-size 100 --data-dir ./tmp-data
+      - name: Assert rows and required columns
+        run: |
+          python - <<'EOF'
+          import pyarrow.parquet as pq
+          t = pq.read_table("tmp-data/raw/nfip-claims/scope=RI/since=full")
+          required = {"id", "asOfDate", "state", "reportedZipCode", "countyCode", "dateOfLoss"}
+          missing = required - set(t.column_names)
+          assert t.num_rows > 0, "API returned no rows"
+          assert not missing, f"Upstream schema changed, missing columns: {missing}"
+          print(f"OK: {t.num_rows} rows, {len(t.column_names)} columns")
+          EOF
