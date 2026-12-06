@@ -22,7 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--state", help="Two-letter state code, e.g. NJ (default: all states)")
     ingest.add_argument("--max-pages", type=int, help="Stop after N pages (sample run)")
     ingest.add_argument("--page-size", type=int, default=MAX_PAGE_SIZE)
-    ingest.add_argument("--full-refresh", action="store_true", help="Ignore the saved watermark")
+    ingest.add_argument(
+        "--full-refresh",
+        action="store_true",
+        help="Download again even if the snapshot is already loaded",
+    )
     ingest.add_argument(
         "--data-dir",
         type=Path,
@@ -48,10 +52,13 @@ def main(argv: list[str] | None = None) -> int:
             max_pages=args.max_pages,
             full_refresh=args.full_refresh,
         )
-        print(
-            f"{result.dataset}: {result.rows} rows -> {result.partition} "
-            f"(watermark {result.new_watermark}, saved={result.watermark_saved})"
-        )
+        if result.skipped:
+            print(f"{result.dataset}: snapshot {result.snapshot} already loaded, nothing to do")
+        else:
+            print(
+                f"{result.dataset}: {result.rows} rows -> {result.partition} "
+                f"(snapshot {result.snapshot}, saved={result.saved})"
+            )
     return 0
 
 

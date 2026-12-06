@@ -15,6 +15,11 @@ def make_claim(i: int, as_of: str = "2026-11-16T00:00:00.000Z", state: str = "NJ
     }
 
 
+def probe(as_of: str) -> dict:
+    """API response to the 'which snapshot is current?' request."""
+    return {"NfipClaims": [{"asOfDate": as_of}]}
+
+
 def query(call) -> dict[str, str]:
     """Query-string params of a recorded `responses` call, flattened."""
     return {k: v[0] for k, v in parse_qs(urlparse(call.request.url).query).items()}
