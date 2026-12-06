@@ -58,3 +58,4 @@ Open questions:
 
 - NFIP v2 endpoints (`FimaNfipClaims`, `FimaNfipPolicies`) were frozen in June 2026.
   Using v3 (`NfipClaims`, `NfipPolicies`).
+- NFIP claims are a full snapshot: every record has the same asOfDate (checked the oldest record across the whole dataset, 2026-11-16). Incremental loads on asOfDate don't work for this source. Switching to snapshot loads.

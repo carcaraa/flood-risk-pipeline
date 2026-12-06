@@ -34,14 +34,20 @@ Data lands in `data/raw/` as Parquet.
 
 ## Notes on the ingestion
 
-- Incremental on `asOfDate`. I filter with `>=` instead of `>` because a lot of rows
-  share the same `asOfDate`, so `>` could skip some. That creates a few duplicates at the
-  boundary, which get removed in staging by deduping on `id`.
-- Each run writes to a folder named after the window it pulled (`since=...`), so
-  rerunning the same window overwrites instead of duplicating.
+- NFIP claims are published as a full snapshot: every record has the same `asOfDate`,
+  which only changes when FEMA republishes the dataset. So instead of incremental loads,
+  each run asks the API for the current snapshot date and skips the download if that
+  snapshot is already loaded.
+- Each snapshot goes to its own folder (`snapshot=2026-11-16`). Reloading the same
+  snapshot replaces the folder instead of duplicating it.
+- If FEMA publishes a new snapshot in the middle of a download, the run stops and the
+  partial folder is thrown away. Running again picks up the new snapshot.
 - Files go to a temp folder first and get moved at the end, so a failed run doesn't
   leave half a partition behind.
-- `--max-pages` is only for testing. It doesn't update the watermark, since pages are
-  ordered by `id`, not by date.
-- A weekly GitHub Action makes a small request to the real API to catch schema changes.
-  FEMA already moved these datasets from v2 to v3 this year.
+- `--max-pages` is only for testing. A sample run doesn't mark the snapshot as loaded,
+  otherwise the next full run would skip the download.
+- A weekly GitHub Action makes a few small requests to the real API to catch schema
+  changes, and checks that the dataset is still a single snapshot. FEMA already moved
+  these datasets from v2 to v3 this year.
+
+o pipeline pergunta o snapshot atual, pula o download se já tiver, grava em snapshot=<data> e aborta se o snapshot mudar no meio.
