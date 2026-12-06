@@ -7,17 +7,21 @@ Work in progress, see [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
-Python, Parquet, DuckDB, GitHub Actions. Planned: dbt, S3, Terraform, Snowflake,
+Python, uv, Parquet, DuckDB, GitHub Actions. 
+
+Planned: dbt, S3, Terraform, Snowflake,
 Airflow, Tableau.
+
+On every PR, CI also generates an SBOM (CycloneDX) from `uv.lock` and runs pip-audit
+to check dependencies for known vulnerabilities.
 
 ## Running it
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-make install
-make test
-flood-pipeline ingest nfip-claims --state NJ --max-pages 2
+pip install uv
+uv sync --extra dev
+uv run pytest
+uv run flood-pipeline ingest nfip-claims --state NJ --max-pages 2
 ```
 
 Data lands in `data/raw/` as Parquet.
