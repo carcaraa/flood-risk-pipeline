@@ -1,5 +1,6 @@
 # Unit tests mock the API. This job hits the real OpenFEMA API once a week to
-# catch upstream changes (renamed entities, new versions, schema drift) early.
+# catch upstream changes early: renamed entities, new versions, schema drift,
+# or the dataset no longer being published as a single snapshot.
 name: API contract check
 
 on:
@@ -8,25 +9,50 @@ on:
   workflow_dispatch:
 
 jobs:
-  openfema-sample:
+  openfema:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -e .
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - run: uv sync --locked
+
+      - name: Dataset is still a single snapshot
+        # The pipeline loads NFIP claims as whole snapshots because every record
+        # shares one asOfDate. If the oldest and newest asOfDate ever differ,
+        # that design no longer holds.
+        run: |
+          uv run python - <<'EOF'
+          import requests
+
+          url = "https://www.fema.gov/api/open/v3/NfipClaims"
+
+          def as_of(order):
+              params = {"$orderby": f"asOfDate {order}", "$top": 1,
+                        "$select": "asOfDate", "$metadata": "false"}
+              r = requests.get(url, params=params, timeout=300)
+              r.raise_for_status()
+              return r.json()["NfipClaims"][0]["asOfDate"]
+
+          oldest, newest = as_of("asc"), as_of("desc")
+          print(f"oldest asOfDate: {oldest} | newest asOfDate: {newest}")
+          assert oldest == newest, "NFIP claims are no longer a single snapshot"
+          EOF
+
       - name: Sample extraction (1 page, Rhode Island)
-        run: flood-pipeline ingest nfip-claims --state RI --max-pages 1 --page-size 100 --data-dir ./tmp-data
+        run: uv run flood-pipeline ingest nfip-claims --state RI --max-pages 1 --page-size 100 --data-dir ./tmp-data
+
       - name: Assert rows and required columns
         run: |
-          python - <<'EOF'
+          uv run python - <<'EOF'
+          from pathlib import Path
+
           import pyarrow.parquet as pq
-          t = pq.read_table("tmp-data/raw/nfip-claims/scope=RI/since=full")
+
+          (partition,) = Path("tmp-data/raw/nfip-claims/scope=RI").glob("snapshot=*")
+          t = pq.read_table(partition)
           required = {"id", "asOfDate", "state", "reportedZipCode", "countyCode", "dateOfLoss"}
           missing = required - set(t.column_names)
           assert t.num_rows > 0, "API returned no rows"
           assert not missing, f"Upstream schema changed, missing columns: {missing}"
-          print(f"OK: {t.num_rows} rows, {len(t.column_names)} columns")
+          print(f"OK: {t.num_rows} rows, {len(t.column_names)} columns in {partition.name}")
           EOF

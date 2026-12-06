@@ -1,4 +1,9 @@
-"""Incremental extract-load for OpenFEMA datasets."""
+"""Snapshot extract-load for OpenFEMA datasets.
+
+NFIP datasets are republished as a whole, with every record stamped with the
+same `asOfDate`. So instead of loading increments, each run asks which snapshot
+is current and downloads it only if it hasn't been loaded yet.
+"""
 
 from __future__ import annotations
 
@@ -8,37 +13,57 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from flood_pipeline.ingestion.openfema import DATASETS, OpenFemaClient, Record
+from flood_pipeline.ingestion.openfema import DATASETS, Dataset, OpenFemaClient, Record
 from flood_pipeline.ingestion.state import WatermarkStore
 from flood_pipeline.ingestion.writer import write_partition
 
 logger = logging.getLogger(__name__)
 
 
+class SnapshotChangedError(RuntimeError):
+    """FEMA published a new snapshot while the previous one was being downloaded."""
+
+
 @dataclass(frozen=True)
 class IngestionResult:
     dataset: str
-    since: str | None
+    snapshot: str
     rows: int
     partition: Path | None
-    new_watermark: str | None
-    watermark_saved: bool
+    saved: bool
+    skipped: bool
 
 
-def watermark_key(dataset_key: str, state: str | None) -> str:
-    """Each scope (all states vs a single state) keeps its own watermark."""
+def snapshot_key(dataset_key: str, state: str | None) -> str:
+    """Each scope (all states vs a single state) remembers its own last snapshot."""
     return f"{dataset_key}:{state.upper()}" if state else dataset_key
 
 
-def partition_path(data_dir: Path, dataset_key: str, state: str | None, since: str | None) -> Path:
-    """Partition is keyed by the extraction window, not the run date.
-
-    Same inputs -> same partition, so retries overwrite instead of duplicating,
-    and two runs on the same day with different windows never clobber each other.
-    """
+def partition_path(data_dir: Path, dataset_key: str, state: str | None, snapshot: str) -> Path:
+    """One folder per snapshot. Reloading the same snapshot replaces its folder."""
     scope = state.upper() if state else "all"
-    window = since.replace(":", "-") if since else "full"
-    return data_dir / "raw" / dataset_key / f"scope={scope}" / f"since={window}"
+    return data_dir / "raw" / dataset_key / f"scope={scope}" / f"snapshot={snapshot[:10]}"
+
+
+def _same_snapshot_only(
+    pages: Iterator[list[Record]], dataset: Dataset, snapshot: str
+) -> Iterator[list[Record]]:
+    """Pass pages through, failing as soon as a record belongs to another snapshot.
+
+    A full download takes minutes. If FEMA republishes in the meantime, the
+    remaining pages come from the new snapshot and $skip paging over a changed
+    dataset can also skip or repeat rows. Stopping here makes the writer throw
+    away the partial partition instead of saving a mix of both.
+    """
+    for records in pages:
+        for record in records:
+            found = record.get(dataset.snapshot_field)
+            if found != snapshot:
+                raise SnapshotChangedError(
+                    f"{dataset.entity}: expected snapshot {snapshot}, found {found}. "
+                    "FEMA probably republished the dataset mid-download; run again."
+                )
+        yield records
 
 
 def run_ingestion(
@@ -53,45 +78,46 @@ def run_ingestion(
     now: datetime | None = None,
 ) -> IngestionResult:
     dataset = DATASETS[dataset_key]
-    key = watermark_key(dataset_key, state)
-    since = None if full_refresh else store.get(key)
+    key = snapshot_key(dataset_key, state)
     now = now or datetime.now(UTC)
 
-    logger.info("Ingesting %s (scope=%s, since=%s)", dataset_key, state or "all", since or "full")
+    snapshot = client.current_snapshot(dataset)
+    loaded = store.get(key)
+    logger.info("%s: current snapshot %s, last loaded %s", key, snapshot, loaded or "none")
 
-    max_seen: list[str] = []  # mutable holder updated while pages stream through
+    if snapshot == loaded and not full_refresh:
+        logger.info("%s: snapshot already loaded, nothing to do", key)
+        return IngestionResult(
+            dataset=dataset_key,
+            snapshot=snapshot,
+            rows=0,
+            partition=None,
+            saved=False,
+            skipped=True,
+        )
 
-    def tracked(pages: Iterator[list[Record]]) -> Iterator[list[Record]]:
-        for records in pages:
-            values = [r[dataset.watermark_field] for r in records if r.get(dataset.watermark_field)]
-            if values:
-                candidate = max(values)  # ISO-8601 UTC strings sort chronologically
-                if not max_seen or candidate > max_seen[0]:
-                    max_seen[:] = [candidate]
-            yield records
-
+    pages = client.iter_pages(dataset, state=state, max_pages=max_pages)
     result = write_partition(
-        tracked(client.iter_pages(dataset, since=since, state=state, max_pages=max_pages)),
-        partition=partition_path(data_dir, dataset_key, state, since),
+        _same_snapshot_only(pages, dataset, snapshot),
+        partition=partition_path(data_dir, dataset_key, state, snapshot),
         source=dataset.url,
         ingested_at=now,
     )
 
-    new_watermark = max_seen[0] if max_seen else None
-    # A capped run (--max-pages) is a sample: pages are ordered by id, not by
-    # date, so saving its watermark would make the next run skip older rows.
-    save = new_watermark is not None and max_pages is None
-    if save:
-        store.set(key, new_watermark)
+    # A capped run (--max-pages) is only a sample of the snapshot. Saving it as
+    # loaded would make the next full run skip the download.
+    saved = result.rows > 0 and max_pages is None
+    if saved:
+        store.set(key, snapshot)
     elif max_pages is not None:
-        logger.info("Sample run (--max-pages): watermark not saved")
+        logger.info("Sample run (--max-pages): snapshot not marked as loaded")
 
     logger.info("Wrote %d rows to %s", result.rows, result.partition)
     return IngestionResult(
         dataset=dataset_key,
-        since=since,
+        snapshot=snapshot,
         rows=result.rows,
         partition=result.partition,
-        new_watermark=new_watermark,
-        watermark_saved=save,
+        saved=saved,
+        skipped=False,
     )

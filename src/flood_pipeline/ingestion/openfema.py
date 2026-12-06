@@ -2,6 +2,9 @@
 
 Docs: https://www.fema.gov/about/openfema/api
 No API key is required. Results are paginated with OData-style `$top` / `$skip`.
+
+NFIP datasets are published as whole snapshots: every record carries the same
+`asOfDate`, which changes only when FEMA republishes the dataset.
 """
 
 from __future__ import annotations
@@ -22,7 +25,6 @@ MAX_PAGE_SIZE = 10_000  # OpenFEMA's upper limit for $top
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 _STATE_RE = re.compile(r"^[A-Za-z]{2}$")
-_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$")
 
 Record = dict[str, Any]
 
@@ -33,11 +35,11 @@ class OpenFemaError(RuntimeError):
 
 @dataclass(frozen=True)
 class Dataset:
-    """An OpenFEMA entity. `watermark_field` drives incremental loads."""
+    """An OpenFEMA entity. `snapshot_field` holds the date of the published snapshot."""
 
     entity: str
     version: str
-    watermark_field: str = "asOfDate"
+    snapshot_field: str = "asOfDate"
 
     @property
     def url(self) -> str:
@@ -54,25 +56,13 @@ DATASETS: dict[str, Dataset] = {
 }
 
 
-def build_filter(watermark_field: str, since: str | None, state: str | None) -> str | None:
-    """Build the OData `$filter` expression.
-
-    Inputs are validated before being interpolated, so the filter cannot be
-    injected with arbitrary OData.
-    """
-    clauses: list[str] = []
-    if since is not None:
-        if not _TIMESTAMP_RE.match(since):
-            raise ValueError(f"`since` must be an ISO-8601 UTC timestamp, got {since!r}")
-        # `ge` (not `gt`): asOfDate is coarse, so new rows can share the last
-        # watermark value. Re-reading the boundary is safe because the staging
-        # layer deduplicates on `id`.
-        clauses.append(f"{watermark_field} ge '{since}'")
-    if state is not None:
-        if not _STATE_RE.match(state):
-            raise ValueError(f"`state` must be a two-letter code, got {state!r}")
-        clauses.append(f"state eq '{state.upper()}'")
-    return " and ".join(clauses) or None
+def build_filter(state: str | None) -> str | None:
+    """Build the OData `$filter` expression for a state-scoped run."""
+    if state is None:
+        return None
+    if not _STATE_RE.match(state):
+        raise ValueError(f"`state` must be a two-letter code, got {state!r}")
+    return f"state eq '{state.upper()}'"
 
 
 class OpenFemaClient:
@@ -119,11 +109,26 @@ class OpenFemaClient:
 
         raise AssertionError("unreachable")  # pragma: no cover
 
+    def current_snapshot(self, dataset: Dataset) -> str:
+        """Return the snapshot date of the dataset as published right now."""
+        payload = self._get(
+            dataset.url,
+            {
+                "$orderby": f"{dataset.snapshot_field} desc",
+                "$top": 1,
+                "$select": dataset.snapshot_field,
+                "$metadata": "false",
+            },
+        )
+        records = payload.get(dataset.entity)
+        if not records:
+            raise OpenFemaError(f"Could not read the current snapshot of {dataset.entity}")
+        return records[0][dataset.snapshot_field]
+
     def iter_pages(
         self,
         dataset: Dataset,
         *,
-        since: str | None = None,
         state: str | None = None,
         max_pages: int | None = None,
     ) -> Iterator[list[Record]]:
@@ -133,7 +138,7 @@ class OpenFemaClient:
             "$orderby": "id",  # stable order so $skip pagination never repeats/skips rows
             "$metadata": "false",
         }
-        filter_expr = build_filter(dataset.watermark_field, since, state)
+        filter_expr = build_filter(state)
         if filter_expr:
             params["$filter"] = filter_expr
 

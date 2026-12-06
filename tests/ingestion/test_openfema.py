@@ -10,7 +10,7 @@ from flood_pipeline.ingestion.openfema import (
     OpenFemaError,
     build_filter,
 )
-from tests.helpers import make_claim, query
+from tests.helpers import make_claim, probe, query
 
 URL = NFIP_CLAIMS.url
 
@@ -22,25 +22,43 @@ def page(records: list[dict]) -> dict:
 # --- build_filter -----------------------------------------------------------
 
 
-def test_build_filter_empty_when_no_constraints():
-    assert build_filter("asOfDate", None, None) is None
+def test_build_filter_empty_without_state():
+    assert build_filter(None) is None
 
 
-def test_build_filter_combines_watermark_and_state():
-    expr = build_filter("asOfDate", "2026-11-16T00:00:00.000Z", "nj")
-    assert expr == "asOfDate ge '2026-11-16T00:00:00.000Z' and state eq 'NJ'"
+def test_build_filter_uppercases_state():
+    assert build_filter("nj") == "state eq 'NJ'"
 
 
 @pytest.mark.parametrize("bad_state", ["N", "NJX", "N'", "1A"])
 def test_build_filter_rejects_invalid_state(bad_state):
     with pytest.raises(ValueError, match="state"):
-        build_filter("asOfDate", None, bad_state)
+        build_filter(bad_state)
 
 
-@pytest.mark.parametrize("bad_since", ["2026-11-16", "yesterday", "2026-11-16T00:00:00' or 1 eq 1"])
-def test_build_filter_rejects_invalid_timestamp(bad_since):
-    with pytest.raises(ValueError, match="since"):
-        build_filter("asOfDate", bad_since, None)
+# --- current snapshot ---------------------------------------------------------
+
+
+@responses.activate
+def test_current_snapshot_asks_for_the_latest_as_of_date():
+    responses.get(URL, json=probe("2026-11-16T00:00:00.000Z"))
+
+    snapshot = OpenFemaClient().current_snapshot(NFIP_CLAIMS)
+
+    assert snapshot == "2026-11-16T00:00:00.000Z"
+    params = query(responses.calls[0])
+    assert params["$orderby"] == "asOfDate desc"
+    assert params["$top"] == "1"
+    assert params["$select"] == "asOfDate"  # one field, not 84
+    assert "$filter" not in params  # the snapshot date is the same for every state
+
+
+@responses.activate
+def test_current_snapshot_fails_when_dataset_is_empty():
+    responses.get(URL, json=page([]))
+
+    with pytest.raises(OpenFemaError, match="snapshot"):
+        OpenFemaClient().current_snapshot(NFIP_CLAIMS)
 
 
 # --- pagination ---------------------------------------------------------------
@@ -85,14 +103,12 @@ def test_max_pages_caps_requests():
 
 
 @responses.activate
-def test_sends_filter_for_incremental_scoped_run():
+def test_sends_state_filter():
     responses.get(URL, json=page([]))
 
-    list(OpenFemaClient().iter_pages(NFIP_CLAIMS, since="2026-11-16T00:00:00.000Z", state="tx"))
+    list(OpenFemaClient().iter_pages(NFIP_CLAIMS, state="tx"))
 
-    assert query(responses.calls[0])["$filter"] == (
-        "asOfDate ge '2026-11-16T00:00:00.000Z' and state eq 'TX'"
-    )
+    assert query(responses.calls[0])["$filter"] == "state eq 'TX'"
 
 
 @responses.activate
