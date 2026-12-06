@@ -25,3 +25,7 @@ data/*
 target/
 dbt_packages/
 logs/
+
+# SBOM
+sbom.cdx.json
+requirements.audit.txt
