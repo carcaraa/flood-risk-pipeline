@@ -15,6 +15,7 @@ appreciate more slowly than homes in ZIP codes with few claims?
 - [ ] NFIP policies
 - [ ] Zillow ZHVI by ZIP code (monthly CSV)
 - [ ] FRED 30-year mortgage rate
+- [ ] Enforce schema at ingestion (5 columns came as all-null in the NJ sample, so types were inferred as null)
 
 Open questions:
 - How many claims have a null `reportedZipCode`? If it's a lot, I may have to join on
