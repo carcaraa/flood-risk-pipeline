@@ -20,6 +20,8 @@ dev = [
     "responses>=0.25",
     "ruff>=0.6",
     "pre-commit>=3.7",
+    "duckdb>=2.0.1",
+    "ipykernel>=7.4.0",
 ]
 
 [project.scripts]
