@@ -6,55 +6,51 @@ real dates and things will probably change as I go.
 The question I want to answer: do homes in ZIP codes with a lot of flood insurance claims
 appreciate more slowly than homes in ZIP codes with few claims?
 
-Focus changed in December: this is now an analytics engineering project. Ingestion stays
-simple and local, and the time goes into modeling, testing and the analysis itself.
-
 ## 1. Ingestion
 
 - [x] OpenFEMA NFIP claims (v3 API)
-- [x] Snapshot loads (the dataset is republished whole, see Notes)
+- [x] Incremental loads on `asOfDate`
 - [x] Unit tests with mocked HTTP
-- [x] CI: lint, tests, Docker build, uv lock file, SBOM and dependency audit
-- [x] Weekly contract check against the real API
-- [ ] Full load of claims (all states)
+- [ ] Full load of claims (~2M rows), check how long it takes
+- [ ] NFIP policies
 - [ ] Zillow ZHVI by ZIP code (monthly CSV)
 - [ ] FRED 30-year mortgage rate
-- [ ] NFIP policies (maybe, if the analysis needs exposure and not just claims)
+- [ ] Enforce schema at ingestion (5 columns came as all-null in the NJ sample, so types were inferred as null)
 
-## 2. Exploratory analysis
+Open questions:
+- How many claims have a null `reportedZipCode`? If it's a lot, I may have to join on
+  county instead of ZIP.
+- Zillow updates on the 16th of each month. Worth automating the download, or is a manual
+  pull fine?
 
-- [ ] Profile every column: types, nulls, ranges, distinct values
-- [ ] Data quality: duplicated ids, negative amounts, impossible dates
-- [ ] How many claims have a usable `reportedZipCode`? If too few, join on county instead
-- [ ] Claims and paid amounts by year, state and flood event
-- [ ] Write the findings in the notebook, not just the queries
+## 2. Storage / infra
 
-## 3. Transformations (dbt + DuckDB)
+- [ ] Move raw files from local disk to S3
+- [ ] Terraform for the bucket and IAM user (first time using Terraform)
+- [ ] Keep the watermark file in S3 instead of local JSON
 
-- [ ] dbt project on DuckDB, reading the raw Parquet files
-- [ ] Staging: cast types based on the EDA, fix codes with leading zeros, dedupe claims on `id`
-- [ ] Intermediate: claims aggregated by ZIP and month, ZHVI reshaped from wide to long
+## 3. Transformations
+
+- [ ] dbt project running on DuckDB locally
+- [ ] Staging models, dedupe claims on `id` (keep latest `asOfDate`)
 - [ ] Mart at ZIP x month: claims, paid amounts, ZHVI, mortgage rate
-- [ ] dbt tests (unique, not_null, relationships) + a few unit tests
-- [ ] Docs with `dbt docs generate`
+- [ ] dbt tests + a couple of unit tests
 - [ ] Run `dbt build` in CI
 
-## 4. Dashboard
+## 4. Warehouse + orchestration
 
-- [ ] Dashboard on top of the mart
-- [ ] Compare home value growth in high-claim vs low-claim ZIP codes
+- [ ] Snowflake
+- [ ] Deploy dbt to Snowflake on merge to main
+- [ ] Airflow DAG for the monthly run
 
-## 5. Write-up
+## 5. Dashboard
 
-- [ ] Answer the question in the README, with numbers and the main caveats
+- [ ] Tableau Public dashboard on top of the final mart
+- [ ] Write up what I found
 
-## Not doing
+## Not doing (for now)
 
-- S3, Terraform, Snowflake, Airflow: they don't help answer the question, and everything
-  runs fine locally with DuckDB. Infra work would take time away from modeling.
-- Enforcing a schema at ingestion: raw stays as the API sends it, types are handled in
-  dbt staging.
-- Kafka / streaming: this data changes a few times a year at most
+- Kafka / streaming: this data changes monthly at best
 - Spark: 2M rows is fine in DuckDB
 - Kubernetes
 
@@ -62,8 +58,4 @@ simple and local, and the time goes into modeling, testing and the analysis itse
 
 - NFIP v2 endpoints (`FimaNfipClaims`, `FimaNfipPolicies`) were frozen in June 2026.
   Using v3 (`NfipClaims`, `NfipPolicies`).
-- NFIP claims are a full snapshot: every record has the same `asOfDate` (checked the
-  oldest record across the whole dataset, 2026-11-16). Incremental loads on `asOfDate`
-  don't work for this source, so the pipeline loads whole snapshots instead.
-- In the NJ sample, 5 columns came back all-null, so their types were inferred as null.
-  Something to handle in staging.
+- NFIP claims are a full snapshot: every record has the same asOfDate (checked the oldest record across the whole dataset, 2026-11-16). Incremental loads on asOfDate don't work for this source. Switching to snapshot loads.
