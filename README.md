@@ -49,5 +49,3 @@ Data lands in `data/raw/` as Parquet.
 - A weekly GitHub Action makes a few small requests to the real API to catch schema
   changes, and checks that the dataset is still a single snapshot. FEMA already moved
   these datasets from v2 to v3 this year.
-
-o pipeline pergunta o snapshot atual, pula o download se já tiver, grava em snapshot=<data> e aborta se o snapshot mudar no meio.
