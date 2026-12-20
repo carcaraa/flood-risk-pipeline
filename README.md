@@ -7,10 +7,9 @@ Work in progress, see [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
-Python, uv, Parquet, DuckDB, GitHub Actions. 
+Python, uv, Parquet, DuckDB, GitHub Actions.
 
-Planned: dbt, S3, Terraform, Snowflake,
-Airflow, Tableau.
+Planned: dbt on DuckDB and a dashboard.
 
 On every PR, CI also generates an SBOM (CycloneDX) from `uv.lock` and runs pip-audit
 to check dependencies for known vulnerabilities.
@@ -49,5 +48,3 @@ Data lands in `data/raw/` as Parquet.
 - A weekly GitHub Action makes a few small requests to the real API to catch schema
   changes, and checks that the dataset is still a single snapshot. FEMA already moved
   these datasets from v2 to v3 this year.
-
-o pipeline pergunta o snapshot atual, pula o download se já tiver, grava em snapshot=<data> e aborta se o snapshot mudar no meio.

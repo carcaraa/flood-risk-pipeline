@@ -29,3 +29,6 @@ logs/
 # SBOM
 sbom.cdx.json
 requirements.audit.txt
+
+# Claude Code instructions (local only)
+CLAUDE.md
