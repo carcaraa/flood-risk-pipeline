@@ -25,9 +25,13 @@ simple and local, and the time goes into modeling, testing and the analysis itse
 
 - [ ] Profile every column: types, nulls, ranges, distinct values
 - [ ] Data quality: duplicated ids, negative amounts, impossible dates
-- [ ] How many claims have a usable `reportedZipCode`? If too few, join on county instead
+- [x] How many claims have a usable `reportedZipCode`? 97.9%, so the join stays on ZIP (see Notes)
 - [ ] Claims and paid amounts by year, state and flood event
 - [ ] Write the findings in the notebook, not just the queries
+
+Open questions:
+- Zillow starts in 2000, but 38% of the claims (1,040,310) are older. Do they count as
+  flood history when I rank ZIPs by claims, or do I only use claims from 2000 on?
 
 ## 3. Transformations (dbt + DuckDB)
 
@@ -67,3 +71,8 @@ simple and local, and the time goes into modeling, testing and the analysis itse
   don't work for this source, so the pipeline loads whole snapshots instead.
 - In the NJ sample, 5 columns came back all-null, so their types were inferred as null.
   Something to handle in staging.
+- `reportedZipCode` is never null, but 55,827 claims have an empty string instead of a ZIP,
+  so `null_percentage` in `SUMMARIZE` shows 0%. 93% of them are from before 1990, and only
+  581 (0.03%) are from 2000 on, when Zillow starts. Another 364 come as a ZIP+4 or lost
+  the leading zero. I count a ZIP as usable when it has 5 digits and is between 00501 and
+  99950. Claims without one stay in staging and are left out of the ZIP-level mart.
