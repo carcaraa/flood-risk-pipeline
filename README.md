@@ -7,10 +7,9 @@ Work in progress, see [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
-Python, uv, Parquet, DuckDB, GitHub Actions. 
+Python, uv, Parquet, DuckDB, GitHub Actions.
 
-Planned: dbt, S3, Terraform, Snowflake,
-Airflow, Tableau.
+Planned: dbt on DuckDB and a dashboard.
 
 On every PR, CI also generates an SBOM (CycloneDX) from `uv.lock` and runs pip-audit
 to check dependencies for known vulnerabilities.
