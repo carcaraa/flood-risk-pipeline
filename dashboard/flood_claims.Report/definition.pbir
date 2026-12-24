@@ -1,0 +1,9 @@
+{
+  "version": "4.0",
+  "datasetReference": {
+    "byPath": {
+      "path": "../flood_claims.SemanticModel"
+    },
+    "byConnection": null
+  }
+}
