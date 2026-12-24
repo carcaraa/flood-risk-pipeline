@@ -32,3 +32,7 @@ requirements.audit.txt
 
 # Claude Code instructions (local only)
 CLAUDE.md
+
+# Power BI: local settings and cached data
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
