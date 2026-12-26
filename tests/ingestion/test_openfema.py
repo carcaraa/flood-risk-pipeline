@@ -136,8 +136,12 @@ def test_retries_transient_errors_with_exponential_backoff(no_sleep):
 
 
 @responses.activate
-def test_retries_network_errors(no_sleep):
-    responses.get(URL, body=requests.ConnectionError("reset"))
+@pytest.mark.parametrize(
+    "error",
+    [requests.ConnectionError("reset"), requests.exceptions.ChunkedEncodingError("dropped")],
+)
+def test_retries_network_errors(no_sleep, error):
+    responses.get(URL, body=error)
     responses.get(URL, json=page([make_claim(1)]))
 
     client = OpenFemaClient(sleep=no_sleep.append)

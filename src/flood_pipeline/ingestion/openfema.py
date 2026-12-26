@@ -90,7 +90,11 @@ class OpenFemaClient:
         for attempt in range(self.max_retries + 1):
             try:
                 response = self.session.get(url, params=params, timeout=self.timeout_seconds)
-            except (requests.ConnectionError, requests.Timeout) as exc:
+            except (
+                requests.ConnectionError,
+                requests.Timeout,
+                requests.exceptions.ChunkedEncodingError,  # dropped mid-response
+            ) as exc:
                 error: str = f"network error: {exc}"
             else:
                 if response.status_code == 200:  # noqa: PLR2004
