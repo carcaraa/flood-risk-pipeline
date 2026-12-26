@@ -16,8 +16,20 @@ to check dependencies for known vulnerabilities.
 
 ## Running it
 
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first. You don't need Python
+installed: uv downloads the version in `.python-version` if it's missing.
+
 ```bash
-pip install uv
+# Windows
+winget install astral-sh.uv
+
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then open a new terminal (in VS Code, restart VS Code itself), otherwise `uv` won't be found.
+
+```bash
 uv sync --extra dev
 uv run pytest
 uv run flood-pipeline ingest nfip-claims --state NJ --max-pages 2
