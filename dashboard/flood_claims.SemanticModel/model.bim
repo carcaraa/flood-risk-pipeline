@@ -157,6 +157,19 @@
             "lineageTag": "0716b8a5-6072-427a-b1f2-2b3ad430fbb0",
             "sourceColumn": "loss_date",
             "summarizeBy": "none"
+          },
+          {
+            "name": "event_name",
+            "annotations": [
+              {
+                "name": "SummarizationSetBy",
+                "value": "Automatic"
+              }
+            ],
+            "dataType": "string",
+            "lineageTag": "d11b80d2-a5bc-4084-a27a-a391cced204a",
+            "sourceColumn": "event_name",
+            "summarizeBy": "none"
           }
         ],
         "lineageTag": "3f484d7f-4b0b-4b5c-9718-200e2f3f9dda",
@@ -178,6 +191,30 @@
             "expression": "DIVIDE([Total Paid], [Total Claims])",
             "formatString": "\\$#,0.###############;(\\$#,0.###############);\\$#,0.###############",
             "lineageTag": "ce2fbf8c-8286-48c9-bc7b-d618e5f668ce"
+          },
+          {
+            "name": "Top 10 Share of Claims",
+            "expression": [
+              "",
+              "DIVIDE(",
+              "    SUMX(TOPN(10, VALUES(claims[event_name]), [Total Claims]), [Total Claims]),",
+              "    CALCULATE([Total Claims], ALL(claims))",
+              ")"
+            ],
+            "formatString": "0.00%;-0.00%;0.00%",
+            "lineageTag": "e8044365-1fd5-43ae-b8a3-13fe1f8b5160"
+          },
+          {
+            "name": "Top 10 Share of Paid",
+            "expression": [
+              "",
+              "DIVIDE(",
+              "    SUMX(TOPN(10, VALUES(claims[event_name]), [Total Claims]), [Total Paid]),",
+              "    CALCULATE([Total Paid], ALL(claims))",
+              ")"
+            ],
+            "formatString": "0.00%;-0.00%;0.00%",
+            "lineageTag": "b275bfe6-5341-4dd1-8ea8-d91fcaebc66c"
           }
         ],
         "partitions": [
