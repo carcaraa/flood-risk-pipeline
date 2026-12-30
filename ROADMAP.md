@@ -26,7 +26,7 @@ simple and local, and the time goes into modeling, testing and the analysis itse
 - [ ] Profile every column: types, nulls, ranges, distinct values
 - [ ] Data quality: duplicated ids, negative amounts, impossible dates
 - [x] How many claims have a usable `reportedZipCode`? 97.9%, so the join stays on ZIP (see Notes)
-- [ ] Claims and paid amounts by year, state and flood event
+- [x] Claims and paid amounts by year, state and flood event
 - [ ] Write the findings in the notebook, not just the queries
 
 Open questions:
@@ -45,6 +45,7 @@ Open questions:
 
 ## 4. Dashboard
 
+- [x] First version on a DuckDB export: overview and flood events pages
 - [ ] Dashboard on top of the mart
 - [ ] Compare home value growth in high-claim vs low-claim ZIP codes
 
