@@ -9,10 +9,23 @@ Work in progress, see [ROADMAP.md](ROADMAP.md).
 
 Python, uv, Parquet, DuckDB, GitHub Actions.
 
-Planned: dbt on DuckDB and a dashboard.
+Dashboard in Power BI. Planned: dbt on DuckDB.
 
 On every PR, CI also generates an SBOM (CycloneDX) from `uv.lock` and runs pip-audit
 to check dependencies for known vulnerabilities.
+
+## Dashboard
+
+2.7 million claims from 1978 to 2026, by year and state:
+
+![Overview page: claims by year and total paid by state](dashboard/images/overview.png)
+
+Ten flood events account for 28% of the claims and 58% of the money paid:
+
+![Flood events page: ten largest events by number of claims](dashboard/images/flood-events.png)
+
+The report is in `dashboard/flood_claims.pbip`. The data is not in the repo: run
+`notebooks/03_export_powerbi.ipynb` first, then change the file path in Power Query.
 
 ## Running it
 
